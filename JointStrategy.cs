@@ -34,14 +34,8 @@ public sealed partial class JointStrategy : ISkipStrategy
     private Belief historyState;
     private int score;
     private int processed;
-    public string Name => mode == "multi" ? "Independent skip decisions" : "Joint skip decision";
-    private readonly string mode;
-#if INDEPENDENT_DECISIONS
-    public JointStrategy() : this("multi") { }
-#else
-    public JointStrategy() : this("joint") { }
-#endif
-    internal JointStrategy(string mode) { this.mode = mode; }
+    public string Name => "Independent skip decisions";
+
     public bool[] DecideDay(int day, IReadOnlyStudentHistory history)
     {
         if (day == 1 || processed >= day)
@@ -69,10 +63,6 @@ public sealed partial class JointStrategy : ISkipStrategy
         if (day >= 6 && day <= 16)
         {
             Span<double> features = stackalloc double[21];
-            int original = mask;
-            double best = .015;
-            int flip = 0;
-            int flips = 0;
             for (int i = 0; i < 6; i++)
             {
                 double cost = Cost(day, score, p[i], total - det[i]);
@@ -81,14 +71,8 @@ public sealed partial class JointStrategy : ISkipStrategy
                 double gain = 1 - cost;
                 for (int j = 0; j < features.Length; j++) gain += Weights[j] * features[j];
                 double improvement = (mask & (1 << i)) != 0 ? -gain : gain;
-                if (improvement > .015) flips |= 1 << i;
-                if (improvement > best)
-                {
-                    best = improvement;
-                    flip = 1 << i;
-                }
+                if (improvement > .015) mask ^= 1 << i;
             }
-            mask = mode == "multi" ? original ^ flips : ChooseJoint(historyState, day, score, p, det, total, original, original ^ flip);
         }
         var result = new bool[6];
         for (int i = 0; i < 6; i++) result[i] = (mask & (1 << i)) == 0;
@@ -119,7 +103,6 @@ public sealed partial class JointStrategy : ISkipStrategy
             if (day >= 17 ? p[i] <= .001 : p[i] < 1.0 / (score + 102 - day) && Cost(day, score, p[i], sum - det[i]) < .85) mask |= 1 << i;
         return mask;
     }
-    internal static double GetCost(int day, int score, double p, double otherDet) => Cost(day, score, p, otherDet);
 
     internal static void Features(Belief state, int day, int score, int subject, ReadOnlySpan<double> p,
         ReadOnlySpan<double> det, double sum, double cost, Span<double> f)
